@@ -31,6 +31,7 @@ public partial class TrayFlyout : Window
     private bool _masterDragging;
     private SessionRowVM? _draggingSession;
     private SessionRowVM? _comboOpenSession;
+    private SessionRowVM? _editingSession;
 
     public TrayFlyout(AppRuntime rt)
     {
@@ -117,10 +118,10 @@ public partial class TrayFlyout : Window
     {
         if (!IsLoaded) return;
 
-        if (!_masterDragging && _pendingMasterVolume is null)
+        if (!_masterDragging && _pendingMasterVolume is null && !MasterVolumeBox.IsKeyboardFocusWithin)
         {
             MasterSlider.Value = Math.Round(st.MasterVolume * 100);
-            MasterVolumeText.Text = st.MasterMuted ? "静音" : ((int)Math.Round(st.MasterVolume * 100)).ToString();
+            MasterVolumeBox.Text = ((int)Math.Round(st.MasterVolume * 100)).ToString();
             MasterMuteBtn.Content = st.MasterMuted ? "🔇" : "🔊";
             DefaultDeviceText.Text = st.MasterDeviceName ?? "（未检测到输出设备）";
         }
@@ -189,7 +190,9 @@ public partial class TrayFlyout : Window
             row.SyncState(
                 s.Pid == 0 ? "系统声音" : s.DisplayName,
                 s.Muted, s.Volume, idx, routeNames, routeIds,
-                skipVolume: ReferenceEquals(row, _draggingSession) || _pendingVolume.ContainsKey(row),
+                skipVolume: ReferenceEquals(row, _draggingSession)
+                            || ReferenceEquals(row, _editingSession)
+                            || _pendingVolume.ContainsKey(row),
                 skipRouteIndex: ReferenceEquals(row, _comboOpenSession));
         }
 
@@ -231,7 +234,68 @@ public partial class TrayFlyout : Window
     {
         _pendingMasterVolume = (float)(e.NewValue / 100.0);
         if (!_volFlushTimer.IsEnabled) _volFlushTimer.Start();
-        MasterVolumeText.Text = ((int)e.NewValue).ToString();
+        MasterVolumeBox.Text = ((int)e.NewValue).ToString();
+    }
+
+    // ---- editable volume number boxes ----
+
+    private void OnMasterBoxKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitMasterBox();
+            MasterVolumeBox.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        }
+        else if (e.Key == Key.Escape)
+        {
+            MasterVolumeBox.Text = ((int)MasterSlider.Value).ToString();
+            MasterVolumeBox.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        }
+    }
+
+    private void OnMasterBoxLostFocus(object sender, RoutedEventArgs e) => CommitMasterBox();
+
+    private void CommitMasterBox()
+    {
+        if (int.TryParse(MasterVolumeBox.Text.Trim(), out var v))
+        {
+            v = Math.Clamp(v, 0, 100);
+            MasterVolumeBox.Text = v.ToString();
+            if (Math.Abs(v - MasterSlider.Value) > 0.5)
+            {
+                MasterSlider.Value = v; // triggers queue + text
+            }
+        }
+        else
+        {
+            MasterVolumeBox.Text = ((int)MasterSlider.Value).ToString();
+        }
+    }
+
+    private void OnVolumeBoxFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SessionRowVM row }) _editingSession = row;
+    }
+
+    private void OnVolumeBoxBlur(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SessionRowVM row } && ReferenceEquals(_editingSession, row))
+            _editingSession = null;
+    }
+
+    private void OnVolumeBoxKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox box) return;
+        if (e.Key == Key.Enter)
+        {
+            box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            box.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        }
+        else if (e.Key == Key.Escape)
+        {
+            box.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
+            box.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        }
     }
 
     private void OnMasterDragStarted(object sender, DragStartedEventArgs e) => _masterDragging = true;

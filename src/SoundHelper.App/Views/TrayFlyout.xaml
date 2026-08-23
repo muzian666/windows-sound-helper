@@ -22,12 +22,12 @@
                         FontSize="16" Content="🔊" Click="OnMasterMuteClick" ToolTip="静音/取消静音"/>
                 <Slider x:Name="MasterSlider" Grid.Column="1" Margin="10,0"
                         Style="{StaticResource HSlider}" Maximum="100"
-                        IsMoveToPointEnabled="True"
                         Thumb.DragStarted="OnMasterDragStarted"
                         Thumb.DragCompleted="OnMasterDragCompleted"
                         ValueChanged="OnMasterSliderChanged"/>
-                <TextBlock x:Name="MasterVolumeText" Grid.Column="2" Text="100"
-                           Foreground="{StaticResource TextDimBrush}" VerticalAlignment="Center" FontSize="12" MinWidth="28" TextAlignment="Right"/>
+                <TextBox x:Name="MasterVolumeBox" Grid.Column="2" Style="{StaticResource NumberBox}"
+                         ToolTip="点击输入音量（0-100），回车确认"
+                         KeyDown="OnMasterBoxKeyDown" LostFocus="OnMasterBoxLostFocus"/>
             </Grid>
             <TextBlock x:Name="DefaultDeviceText" Foreground="{StaticResource TextDimBrush}"
                        FontSize="11" Margin="30,2,0,0" TextTrimming="CharacterEllipsis"/>
@@ -80,6 +80,8 @@
                                             <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
@@ -87,19 +89,26 @@
                                         </Grid.RowDefinitions>
                                         <Image Grid.Row="0" Grid.Column="0" Width="22" Height="22" Margin="0,0,8,0"
                                                Source="{Binding Icon}" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding DisplayName}"
+                                        <TextBlock Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding DisplayName}"
                                                    Foreground="{Binding NameBrush}" FontSize="12.5"
                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                        <Button Grid.Row="0" Grid.Column="2" Style="{StaticResource IconButton}"
+                                        <Button Grid.Row="0" Grid.Column="4" Style="{StaticResource IconButton}"
                                                 FontSize="13" Content="{Binding MuteGlyph}" Click="OnSessionMuteClick"
                                                 Tag="{Binding}" ToolTip="静音/取消静音"/>
-                                        <Slider Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,4,8,0"
+                                        <Slider Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,4,8,0"
                                                 Style="{StaticResource HSlider}" Value="{Binding VolumePercent, Mode=TwoWay}"
-                                                IsMoveToPointEnabled="True"
                                                 Thumb.DragStarted="OnSessionDragStarted"
                                                 Thumb.DragCompleted="OnSessionDragCompleted"
                                                 Tag="{Binding}"/>
-                                        <ComboBox x:Name="RouteCombo" Grid.Row="1" Grid.Column="2"
+                                        <TextBox Grid.Row="1" Grid.Column="3" Margin="0,4,6,0"
+                                                 Style="{StaticResource NumberBox}"
+                                                 Text="{Binding VolumeText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                 ToolTip="点击输入音量（0-100），回车确认"
+                                                 KeyDown="OnVolumeBoxKeyDown"
+                                                 GotKeyboardFocus="OnVolumeBoxFocus"
+                                                 LostKeyboardFocus="OnVolumeBoxBlur"
+                                                 Tag="{Binding}"/>
+                                        <ComboBox x:Name="RouteCombo" Grid.Row="1" Grid.Column="4"
                                                   Style="{StaticResource RouteCombo}"
                                                   ItemsSource="{Binding RouteChoices}"
                                                   SelectedIndex="{Binding RouteChoiceIndex, Mode=TwoWay}"

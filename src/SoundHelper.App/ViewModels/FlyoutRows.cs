@@ -78,8 +78,24 @@ public sealed class SessionRowVM : RowVmBase
         get => _volumePercent;
         set
         {
-            if (Set(ref _volumePercent, value) && !_suppressVolumeCallback)
-                VolumeChanged?.Invoke(value / 100f);
+            if (Set(ref _volumePercent, value))
+            {
+                Raise(nameof(VolumeText));
+                if (!_suppressVolumeCallback)
+                    VolumeChanged?.Invoke(value / 100f);
+            }
+        }
+    }
+
+    /// <summary>Editable numeric display (0-100); typing + Enter/LostFocus commits.</summary>
+    public string VolumeText
+    {
+        get => _volumePercent.ToString();
+        set
+        {
+            if (int.TryParse((value ?? "").Trim(), out var v))
+                VolumePercent = Math.Clamp(v, 0, 100);
+            Raise(nameof(VolumeText));
         }
     }
 
