@@ -17,7 +17,10 @@ public partial class TrayFlyout : Window
     private readonly AppRuntime _rt;
 
     // heavy session/device polling happens on a background thread; only the cheap
-    // row updates run on the UI thread (COM enumeration on the UI thread caused jank)
+    // row updates run on the UI thread (COM enumeration on the UI thread caused jank).
+    // NB: the polling thread must not touch any WPF dependency property (e.g. IsLoaded)
+    // — that throws cross-thread and kills the process — hence the plain bool gate.
+    private volatile bool _open;
     private readonly System.Threading.Timer _pollTimer;
     private readonly DispatcherTimer _volFlushTimer;
     private readonly Dictionary<SessionRowVM, float> _pendingVolume = new();
@@ -39,13 +42,20 @@ public partial class TrayFlyout : Window
         _volFlushTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(80) };
         _volFlushTimer.Tick += (_, _) => FlushVolumes();
 
-        _pollTimer = new System.Threading.Timer(_ => Poll(), null, 0, 600);
+        _pollTimer = new System.Threading.Timer(_ => Poll(), null, Timeout.Infinite, 600);
         _rt.StateChanged += OnStateChanged;
     }
 
     private void OnStateChanged() => TriggerPoll();
 
-    private void TriggerPoll() => _pollTimer.Change(0, 600);
+    private bool _pollTimerDisposed;
+
+    private void TriggerPoll()
+    {
+        if (_pollTimerDisposed) return;
+        try { _pollTimer.Change(_open ? 0 : Timeout.Infinite, 600); }
+        catch (ObjectDisposedException) { }
+    }
 
     private sealed record PollState(
         IReadOnlyList<SessionSnapshot> Sessions,
@@ -57,7 +67,7 @@ public partial class TrayFlyout : Window
 
     private void Poll()
     {
-        if (!IsLoaded) return;
+        if (!_open) return;
         try
         {
             var sessions = _rt.RefreshSessions();
@@ -65,13 +75,17 @@ public partial class TrayFlyout : Window
             var defaultId = devices.FirstOrDefault(d => d.IsDefault)?.Id ?? _rt.Devices.GetDefaultDeviceId();
             var (vol, muted, name) = _rt.GetMasterState();
             var state = new PollState(sessions, devices, defaultId, vol, muted, name);
-            Dispatcher.BeginInvoke(() => ApplyState(state));
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (IsLoaded) ApplyState(state);
+            });
         }
         catch { }
     }
 
     public void ShowAtTray()
     {
+        _open = true;
         var area = SystemParameters.WorkArea;
         Left = area.Right - Width - 12;
         Top = area.Bottom - Height - 12;
@@ -82,9 +96,19 @@ public partial class TrayFlyout : Window
 
     private void OnDeactivated(object? sender, EventArgs e)
     {
+        _open = false;
         FlushVolumes();
         _pollTimer.Change(Timeout.Infinite, Timeout.Infinite);
         Close();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _open = false;
+        _pollTimerDisposed = true;
+        _pollTimer.Dispose();
+        _rt.StateChanged -= OnStateChanged;
+        base.OnClosed(e);
     }
 
     // ---- state application: diff-based, rows are stable so UI interactions never get interrupted ----
