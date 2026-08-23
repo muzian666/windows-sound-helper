@@ -132,11 +132,11 @@ public partial class SettingsWindow : Window
             var exe = Process.GetCurrentProcess().MainModule?.FileName
                 ?? throw new InvalidOperationException("无法定位 CLI");
             var cli = System.IO.Path.Combine(
-                System.IO.Path.GetDirectoryName(exe)!, "soundhelper.exe");
+                System.IO.Path.GetDirectoryName(exe)!, "soundhelper-cli.exe");
             if (!System.IO.File.Exists(cli))
             {
                 // fall back to sibling publish output
-                cli = System.IO.Path.Combine(AppContext.BaseDirectory, "soundhelper.exe");
+                cli = System.IO.Path.Combine(AppContext.BaseDirectory, "soundhelper-cli.exe");
             }
             var tcs = new TaskCompletionSource<(bool? survives, string log)>();
             var log = new StringBuilder();

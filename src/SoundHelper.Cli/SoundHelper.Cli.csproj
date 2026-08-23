@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>soundhelper</AssemblyName>
+    <AssemblyName>soundhelper-cli</AssemblyName>
     <RootNamespace>SoundHelper.Cli</RootNamespace>
   </PropertyGroup>
 

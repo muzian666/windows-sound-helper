@@ -75,20 +75,20 @@ out\SoundHelper.exe
 - 面板里拖动应用音量滑条后会自动保存规则，下次该应用启动时自动应用
 - **空间布局窗口**：右侧勾选参与布局的音响（自动出现在平面图上），拖动摆放位置；顶部输入 exe 名或从当前会话添加应用，拖动应用图标调整它到各音响的"距离"；滑条调衰减半径。双击应用图标可移除。
 
-### 命令行工具（同仓库 `soundhelper.exe`）
+### 命令行工具（同仓库 `soundhelper-cli.exe`）
 
 ```text
-soundhelper devices                    # 列出输出设备
-soundhelper sessions                   # 列出音频会话
-soundhelper set-default <序号|设备id>   # 切换默认设备
-soundhelper volume --pid <N> --value 0.5
-soundhelper mute --pid <N> --on|--off
-soundhelper mirror --to <id> --seconds 10
-soundhelper route --pid <N> --to <id> --mode Copy
-soundhelper spatial --pid <N> --seconds 6   # 空间布局引擎测试（多音响距离增益）
-soundhelper probe-mute                 # 实验：静音是否影响进程环回采集
-soundhelper route-policy --to <id>     # 实验：per-app 端点持久化（移动式路由）
-soundhelper probe-slots --slot <N>     # 诊断：AudioPolicyConfig vtable 布局探测
+soundhelper-cli devices                    # 列出输出设备
+soundhelper-cli sessions                   # 列出音频会话
+soundhelper-cli set-default <序号|设备id>   # 切换默认设备
+soundhelper-cli volume --pid <N> --value 0.5
+soundhelper-cli mute --pid <N> --on|--off
+soundhelper-cli mirror --to <id> --seconds 10
+soundhelper-cli route --pid <N> --to <id> --mode Copy
+soundhelper-cli spatial --pid <N> --seconds 6   # 空间布局引擎测试（多音响距离增益）
+soundhelper-cli probe-mute                 # 实验：静音是否影响进程环回采集
+soundhelper-cli route-policy --to <id>     # 实验：per-app 端点持久化（移动式路由）
+soundhelper-cli probe-slots --slot <N>     # 诊断：AudioPolicyConfig vtable 布局探测
 ```
 
 ## 已知限制
