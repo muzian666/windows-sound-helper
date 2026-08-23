@@ -27,6 +27,7 @@ internal static class Program
                 "route" => CmdRoute(args),
                 "probe-mute" => CmdProbeMute(args),
                 "route-policy" => CmdRoutePolicy(args),
+                "spatial" => CmdSpatial(args),
                 "probe-slots" => CmdProbeSlots(args),
                 "elevated" => CmdElevated(),
                 _ => UsageReturn(),
@@ -239,6 +240,58 @@ internal static class Program
             text = len == 0 ? "(empty)" : Marshal.PtrToStringUni(p, len) ?? "?";
         }
         Console.WriteLine($"  slot {slot,2}: hr=0x{hr:X8} hstring={text}");
+    }
+
+    /// <summary>Live test of the spatial engine: one capture fanned out to several
+    /// speakers with distance-based gains (test layout: all non-default devices
+    /// spread evenly, the app placed at the far left).</summary>
+    private static int CmdSpatial(string[] args)
+    {
+        var pid = int.Parse(ArgValue(args, "--pid"));
+        int seconds = args.Contains("--seconds") ? int.Parse(ArgValue(args, "--seconds")) : 6;
+        using var devices = new DeviceService();
+        using var sessions = new SessionService();
+
+        var targets = devices.ListRenderDevices().Where(d => !d.IsDefault).ToList();
+        if (targets.Count == 0) { Console.Error.WriteLine("没有可用的非默认输出设备"); return 1; }
+        var session = sessions.GetSessions().FirstOrDefault(s => s.Pid == pid)
+            ?? throw new InvalidOperationException($"pid {pid} 没有活动会话，请先让它播放声音");
+
+        var layout = new SoundHelper.Core.Rules.SpatialLayout { Radius = 0.8 };
+        for (int i = 0; i < targets.Count; i++)
+            layout.Devices.Add(new SoundHelper.Core.Rules.LayoutDevice
+            {
+                DeviceId = targets[i].Id,
+                Name = targets[i].Name,
+                X = 0.25 + 0.5 * i / Math.Max(targets.Count - 1, 1),
+                Y = 0.25,
+                Enabled = true,
+            });
+        layout.Apps.Add(new SoundHelper.Core.Rules.LayoutApp { ExeName = session.ExeName, X = 0.05, Y = 0.8 });
+
+        using var engine = new SoundHelper.Core.Engine.SpatialEngine { LatencyMs = 60 };
+        engine.Error += e => Console.WriteLine("  [错误] " + e);
+        engine.ApplyLayout(layout);
+        Console.WriteLine($"测试布局: 应用 {session.ExeName} @ (0.05, 0.80)，半径 0.8；音响横向分布:");
+        foreach (var d in layout.Devices)
+            Console.WriteLine($"  🔊 {d.Name,-40} @ ({d.X:F2}, {d.Y:F2})");
+
+        engine.StartApp(pid, session.ExeName);
+        foreach (var stat in engine.GetStats())
+            foreach (var (deviceId, gain, _) in stat.Targets)
+                Console.WriteLine($"  预期增益 {devices.ListRenderDevices().First(d => d.Id == deviceId).Name,-40} gain={gain:P0}");
+
+        for (int t = 0; t < seconds; t++)
+        {
+            Thread.Sleep(1000);
+            var stats = engine.GetStats().FirstOrDefault(s => s.Pid == pid);
+            if (stats is null) { Console.WriteLine("  [空间引擎已停止]"); break; }
+            Console.Write($"  [{t + 1,2}s]");
+            foreach (var (deviceId, gain, frames) in stats.Targets)
+                Console.Write($" | ..{deviceId[^10..]}: gain={gain:P0} 写入{frames}帧");
+            Console.WriteLine();
+        }
+        return 0;
     }
 
     private static int CmdElevated()
