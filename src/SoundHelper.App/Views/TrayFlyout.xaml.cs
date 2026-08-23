@@ -33,6 +33,13 @@ public partial class TrayFlyout : Window
     private SessionRowVM? _comboOpenSession;
     private SessionRowVM? _editingSession;
 
+    // mute clicks must not be visually reverted by an in-flight poll snapshot that
+    // was read BEFORE the click: stamp every poll and click with a monotonic clock,
+    // snapshots older than a click cannot overwrite that row's mute state
+    private long _opClock;
+    private readonly Dictionary<SessionRowVM, long> _muteClickSeq = new();
+    private long _masterMuteClickSeq;
+
     public TrayFlyout(AppRuntime rt)
     {
         _rt = rt;
@@ -59,6 +66,7 @@ public partial class TrayFlyout : Window
     }
 
     private sealed record PollState(
+        long Seq,
         IReadOnlyList<SessionSnapshot> Sessions,
         IReadOnlyList<RenderDeviceInfo> Devices,
         string? DefaultDeviceId,
@@ -71,11 +79,12 @@ public partial class TrayFlyout : Window
         if (!_open) return;
         try
         {
+            var seq = Interlocked.Increment(ref _opClock);
             var sessions = _rt.RefreshSessions();
             var devices = _rt.Devices.ListRenderDevices();
             var defaultId = devices.FirstOrDefault(d => d.IsDefault)?.Id ?? _rt.Devices.GetDefaultDeviceId();
             var (vol, muted, name) = _rt.GetMasterState();
-            var state = new PollState(sessions, devices, defaultId, vol, muted, name);
+            var state = new PollState(seq, sessions, devices, defaultId, vol, muted, name);
             Dispatcher.BeginInvoke(() =>
             {
                 if (IsLoaded) ApplyState(state);
@@ -118,7 +127,8 @@ public partial class TrayFlyout : Window
     {
         if (!IsLoaded) return;
 
-        if (!_masterDragging && _pendingMasterVolume is null && !MasterVolumeBox.IsKeyboardFocusWithin)
+        if (!_masterDragging && _pendingMasterVolume is null && !MasterVolumeBox.IsKeyboardFocusWithin
+            && _masterMuteClickSeq < st.Seq)
         {
             MasterSlider.Value = Math.Round(st.MasterVolume * 100);
             MasterVolumeBox.Text = ((int)Math.Round(st.MasterVolume * 100)).ToString();
@@ -187,9 +197,12 @@ public partial class TrayFlyout : Window
                 var found = routeIds.FindIndex(id => id.Equals(routeTarget, StringComparison.OrdinalIgnoreCase));
                 if (found > 0) idx = found;
             }
+            var muteStale = _muteClickSeq.TryGetValue(row, out var clickSeq) && clickSeq >= st.Seq;
+            if (!muteStale) _muteClickSeq.Remove(row);
             row.SyncState(
                 s.Pid == 0 ? "系统声音" : s.DisplayName,
-                s.Muted, s.Volume, idx, routeNames, routeIds,
+                muteStale ? row.Muted : s.Muted, // stale snapshot must not revert a fresh click
+                s.Volume, idx, routeNames, routeIds,
                 skipVolume: ReferenceEquals(row, _draggingSession)
                             || ReferenceEquals(row, _editingSession)
                             || _pendingVolume.ContainsKey(row),
@@ -309,7 +322,9 @@ public partial class TrayFlyout : Window
     private void OnMasterMuteClick(object sender, RoutedEventArgs e)
     {
         var (_, muted, _) = _rt.GetMasterState();
+        _masterMuteClickSeq = Interlocked.Increment(ref _opClock);
         _rt.SetMasterMute(!muted);
+        MasterMuteBtn.Content = !muted ? "🔇" : "🔊";
         TriggerPoll();
     }
 
@@ -337,9 +352,11 @@ public partial class TrayFlyout : Window
     {
         if (sender is FrameworkElement { Tag: SessionRowVM row })
         {
+            _muteClickSeq[row] = Interlocked.Increment(ref _opClock);
             _rt.Sessions.SetMute(row.DeviceId, row.Pid, !row.Muted);
             row.SyncState(row.DisplayName, !row.Muted, row.VolumePercent / 100f,
                 row.RouteChoiceIndex, row.RouteChoices, row.DeviceChoicesIds, true, true);
+            TriggerPoll(); // refresh authoritative state right away
         }
     }
 
