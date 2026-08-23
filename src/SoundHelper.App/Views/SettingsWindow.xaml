@@ -1,0 +1,101 @@
+<Window x:Class="SoundHelper.App.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="声音助手 · 设置" Height="640" Width="560"
+        WindowStartupLocation="CenterScreen" Background="#FF1A1D23">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#FFF2F4F8"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#FF4CC2FF"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="0,14,0,6"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#FF9AA3B2"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#FFF2F4F8"/>
+            <Setter Property="Margin" Value="0,4"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Margin" Value="0,4,8,0"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="MinWidth" Value="160"/>
+        </Style>
+    </Window.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="22,14,22,20" MaxWidth="560">
+
+            <TextBlock Text="开机自启" Style="{StaticResource SectionTitle}"/>
+            <CheckBox x:Name="UserAutostartCheck" Content="当前用户登录时自启动（无需管理员）"
+                      Checked="OnUserAutostartChanged" Unchecked="OnUserAutostartChanged"/>
+            <CheckBox x:Name="MachineAutostartCheck" Content="所有用户登录时自启动（需要管理员）"
+                      Checked="OnMachineAutostartChanged" Unchecked="OnMachineAutostartChanged"/>
+            <Button x:Name="TaskAutostartBtn" Content="安装免 UAC 弹窗的自启计划任务（管理员）" Click="OnInstallTaskAutostart"/>
+            <Button x:Name="RemoveTaskBtn" Content="移除自启计划任务" Click="OnRemoveTaskAutostart"/>
+            <TextBlock Style="{StaticResource Hint}" Text="普通用户权限即可使用全部核心功能（多输出镜像、应用音量、应用路由、当前用户自启）。管理员权限额外提供：所有用户自启、免UAC计划任务、设备启用/禁用、以及捕获/路由以管理员身份运行的应用音频。"/>
+
+            <TextBlock Text="引擎" Style="{StaticResource SectionTitle}"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="延迟档位：" VerticalAlignment="Center"/>
+                <ComboBox x:Name="LatencyCombo" SelectionChanged="OnLatencyChanged" Width="200">
+                    <ComboBoxItem Content="标准（约 60ms，稳定）" Tag="60"/>
+                    <ComboBoxItem Content="低延迟（约 30ms，需较强 CPU）" Tag="30"/>
+                </ComboBox>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Hint}" Text="镜像/路由是用户态 WASAPI 方案：目标设备上的声音会比默认设备慢约一个缓冲区。调低延迟可缩小但不消除该差距。"/>
+
+            <TextBlock Text="应用路由" Style="{StaticResource SectionTitle}"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="路由模式：" VerticalAlignment="Center"/>
+                <ComboBox x:Name="RouteModeCombo" SelectionChanged="OnRouteModeChanged" Width="200">
+                    <ComboBoxItem Content="移动（目标设备独响）" Tag="Move"/>
+                    <ComboBoxItem Content="复制（两个设备都响）" Tag="Copy"/>
+                </ComboBox>
+                <Button Content="检测静音行为" Click="OnProbeMute" ToolTip="运行实验：静音原会话是否影响进程环回采集"/>
+            </StackPanel>
+            <TextBlock x:Name="ProbeResultText" Style="{StaticResource Hint}" Text=""/>
+            <TextBlock Style="{StaticResource Hint}" Text="「移动」模式会静音应用在原设备上的会话，并把它的声音重新渲染到目标设备（Windows 10 2004+）。如果检测发现系统静音会影响采集，将自动回退到「复制」模式。"/>
+
+            <TextBlock Text="设备管理（管理员）" Style="{StaticResource SectionTitle}"/>
+            <ItemsControl x:Name="AdminDeviceList" Margin="0,2,0,6">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,3">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <Button Grid.Column="1" Content="启用" Click="OnEnableDevice" Tag="{Binding}" Margin="4,0"/>
+                            <Button Grid.Column="2" Content="禁用" Click="OnDisableDevice" Tag="{Binding}"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Style="{StaticResource Hint}" Text="通过 pnputil 启用/禁用音频端点设备（需要管理员，通过 UAC 提示执行）。"/>
+
+            <TextBlock Text="管理员状态" Style="{StaticResource SectionTitle}"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="ElevatedStatusText" VerticalAlignment="Center"/>
+                <Button x:Name="ElevateBtn" Content="以管理员身份重启" Click="OnRestartElevated"/>
+            </StackPanel>
+
+            <TextBlock Text="关于" Style="{StaticResource SectionTitle}"/>
+            <TextBlock Style="{StaticResource Hint}">
+                <Run Text="Windows 声音助手 v0.1 · 多输出设备 · 单应用音量 · 应用级路由"/>
+                <LineBreak/>
+                <Run Text="源代码：https://github.com/muzian666/windows-sound-helper"/>
+            </TextBlock>
+        </StackPanel>
+    </ScrollViewer>
+</Window>
