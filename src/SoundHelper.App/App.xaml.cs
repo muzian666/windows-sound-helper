@@ -35,11 +35,14 @@ public partial class App : Application
         var menu = new ContextMenu();
         var openItem = new MenuItem { Header = "打开面板(_O)" };
         openItem.Click += (_, _) => ShowFlyout();
+        var layoutItem = new MenuItem { Header = "空间布局(_L)" };
+        layoutItem.Click += (_, _) => ShowLayout();
         var settingsItem = new MenuItem { Header = "设置(_S)" };
         settingsItem.Click += (_, _) => ShowSettings();
         var exitItem = new MenuItem { Header = "退出(_X)" };
         exitItem.Click += (_, _) => ExitApp();
         menu.Items.Add(openItem);
+        menu.Items.Add(layoutItem);
         menu.Items.Add(settingsItem);
         menu.Items.Add(new Separator());
         menu.Items.Add(exitItem);
@@ -91,6 +94,19 @@ public partial class App : Application
         }
         _settings.Show();
         _settings.Activate();
+    }
+
+    private LayoutWindow? _layout;
+
+    public void ShowLayout()
+    {
+        if (_layout is null || !_layout.IsLoaded)
+        {
+            _layout = new LayoutWindow(Runtime);
+            _layout.Closed += (_, _) => _layout = null;
+        }
+        _layout.Show();
+        _layout.Activate();
     }
 
     private void ExitApp()

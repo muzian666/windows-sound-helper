@@ -210,6 +210,12 @@ public partial class TrayFlyout : Window
         Close();
     }
 
+    private void OnOpenLayout(object sender, RoutedEventArgs e)
+    {
+        ((App)Application.Current).ShowLayout();
+        Close();
+    }
+
     private void OnExit(object sender, RoutedEventArgs e)
     {
         Close();

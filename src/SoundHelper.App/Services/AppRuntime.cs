@@ -13,11 +13,13 @@ public sealed class AppRuntime : IDisposable
 {
     public SettingsStore SettingsStore { get; } = new();
     public RuleStore Rules { get; } = new();
+    public LayoutStore LayoutStore { get; } = new();
     public DeviceService Devices { get; } = new();
     public SessionService Sessions { get; } = new();
 
     public MirrorEngine Mirror { get; }
     public RouteEngine Router { get; }
+    public SpatialEngine Spatial { get; }
 
     private readonly HashSet<string> _rulesAppliedTo = new();
     private readonly object _stateLock = new();
@@ -44,6 +46,15 @@ public sealed class AppRuntime : IDisposable
         Router.Error += _ => StateChanged?.Invoke();
         Router.RoutesChanged += () => StateChanged?.Invoke();
 
+        Spatial = new SpatialEngine
+        {
+            LatencyMs = s.LatencyMs,
+            MmcssProfile = s.MmcssProfile,
+        };
+        Spatial.Error += _ => StateChanged?.Invoke();
+        Spatial.StateChanged += () => StateChanged?.Invoke();
+        Spatial.ApplyLayout(LayoutStore.Layout);
+
         Devices.DevicesChanged += () => StateChanged?.Invoke();
     }
 
@@ -51,10 +62,7 @@ public sealed class AppRuntime : IDisposable
     {
         var s = SettingsStore.Settings;
         if (s.MirrorTargets.Count > 0)
-        {
-            Mirror.SetTargets(s.MirrorTargets.Where(IdExists));
-            Mirror.Start();
-        }
+            ApplyMirrorTargets();
         RefreshSessions(); // apply rules to already-running apps
     }
 
@@ -75,6 +83,8 @@ public sealed class AppRuntime : IDisposable
 
         Router.LatencyMs = latencyMs;
         Router.MmcssProfile = mmcss;
+        Spatial.LatencyMs = latencyMs;
+        Spatial.MmcssProfile = mmcss;
         // restart active routes under new settings
         foreach (var r in Router.GetRoutes())
             Router.Route(r.Pid, r.ExeName, r.TargetDeviceId, r.Mode);
@@ -91,13 +101,76 @@ public sealed class AppRuntime : IDisposable
         if (enable) set.Add(deviceId); else set.Remove(deviceId);
         SettingsStore.Settings.MirrorTargets = set.ToList();
         SettingsStore.Save();
-        Mirror.SetTargets(set);
-        Mirror.Start();
+        ApplyMirrorTargets();
         StateChanged?.Invoke();
     }
 
     public bool IsMirrorTarget(string deviceId) =>
         SettingsStore.Settings.MirrorTargets.Contains(deviceId, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Mirrors and spatial speakers are mutually exclusive per device
+    /// (both render onto the same endpoint → doubled audio).</summary>
+    private void ApplyMirrorTargets()
+    {
+        var spatialDevices = new HashSet<string>(
+            LayoutStore.Layout.Devices.Where(d => d.Enabled).Select(d => d.DeviceId),
+            StringComparer.OrdinalIgnoreCase);
+        var effective = SettingsStore.Settings.MirrorTargets
+            .Where(id => IdExists(id) && !spatialDevices.Contains(id));
+        Mirror.SetTargets(effective);
+        if (effective.Any()) Mirror.Start();
+    }
+
+    /// <summary>Applies a modified spatial layout: persist, push to the engine, and
+    /// re-evaluate mirror exclusions.</summary>
+    public void ApplyLayout(SoundHelper.Core.Rules.SpatialLayout layout)
+    {
+        LayoutStore.Layout = layout;
+        LayoutStore.Save();
+        Spatial.ApplyLayout(layout);
+        ApplyMirrorTargets();
+        // pick up already-running positioned apps
+        RefreshSessions();
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>Adds (or re-places) a device on the spatial canvas.</summary>
+    public void SetLayoutDevice(string deviceId, string name, double x, double y, bool enabled)
+    {
+        var layout = LayoutStore.Layout;
+        var dev = layout.FindDevice(deviceId);
+        if (dev is null)
+        {
+            dev = new LayoutDevice { DeviceId = deviceId, Name = name };
+            layout.Devices.Add(dev);
+        }
+        dev.Name = name;
+        dev.X = x;
+        dev.Y = y;
+        dev.Enabled = enabled;
+        ApplyLayout(layout);
+    }
+
+    public void SetLayoutApp(string exeName, double x, double y)
+    {
+        var layout = LayoutStore.Layout;
+        var app = layout.FindApp(exeName);
+        if (app is null)
+        {
+            app = new LayoutApp { ExeName = exeName };
+            layout.Apps.Add(app);
+        }
+        app.X = x;
+        app.Y = y;
+        ApplyLayout(layout);
+    }
+
+    public void RemoveLayoutApp(string exeName)
+    {
+        var layout = LayoutStore.Layout;
+        layout.Apps.RemoveAll(a => a.ExeName.Equals(exeName, StringComparison.OrdinalIgnoreCase));
+        ApplyLayout(layout);
+    }
 
     // ---- sessions ----
 
@@ -215,6 +288,12 @@ public sealed class AppRuntime : IDisposable
                         Router.Route(s.Pid, s.ExeName, dev, rule.RouteMode);
                 }
                 catch { }
+
+                // spatial zoning: start rendering positioned apps onto layout speakers
+                if (s.Pid != 0 && !Router.HasRoute(s.Pid) && LayoutStore.Layout.FindApp(s.ExeName) is not null)
+                {
+                    try { Spatial.StartApp(s.Pid, s.ExeName); } catch { }
+                }
             }
         }
         return snapshot;
@@ -223,6 +302,7 @@ public sealed class AppRuntime : IDisposable
     public void Dispose()
     {
         Router.Dispose();
+        Spatial.Dispose();
         Mirror.Dispose();
         Sessions.Dispose();
         Devices.Dispose();
