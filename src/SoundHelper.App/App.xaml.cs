@@ -20,6 +20,14 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            LogLine($"Unhandled: {args.ExceptionObject}");
+        DispatcherUnhandledException += (_, args) =>
+        {
+            LogLine($"Dispatcher: {args.Exception}");
+            args.Handled = true;
+        };
+
         _singleInstance = new Mutex(true, "SoundHelper_SingleInstance", out var isNew);
         if (!isNew)
         {
@@ -52,11 +60,27 @@ public partial class App : Application
             ToolTipText = "Windows 声音助手",
             ContextMenu = menu,
         };
-        try { _tray.IconSource = new System.Windows.Media.Imaging.BitmapImage(
-            new Uri("pack://application:,,,/Assets/app.ico")); } catch { }
+        try
+        {
+            _tray.IconSource = new System.Windows.Media.Imaging.BitmapImage(
+                new Uri("pack://application:,,,/Assets/app.ico"));
+        }
+        catch (Exception ex)
+        {
+            LogLine($"托盘图标资源加载失败: {ex.Message}");
+        }
         _tray.TrayLeftMouseUp += (_, _) => ShowFlyout();
         _tray.TrayRightMouseUp += (_, _) => { }; // context menu shown by lib
         _tray.TrayMouseDoubleClick += (_, _) => ShowFlyout();
+        // created in code (not XAML) — the library only auto-creates the shell icon on
+        // Loaded, which never fires without a visual tree, so force it here
+        _tray.ForceCreate();
+        try
+        {
+            _tray.ShowNotification("Windows 声音助手已启动",
+                "左键托盘图标打开控制面板；图标若在隐藏区，请在任务栏设置中将其设为“显示在任务栏上”。");
+        }
+        catch { }
 
         _runtime.StateChanged += () => Dispatcher.BeginInvoke(UpdateTrayIcon);
         UpdateTrayIcon();
@@ -74,6 +98,19 @@ public partial class App : Application
             var active = _runtime!.Mirror.Running;
             _tray.IconSource = new System.Windows.Media.Imaging.BitmapImage(
                 new Uri(active ? "pack://application:,,,/Assets/app-mirror.ico" : "pack://application:,,,/Assets/app.ico"));
+        }
+        catch (Exception ex) { LogLine($"更新托盘图标失败: {ex.Message}"); }
+    }
+
+    private static void LogLine(string message)
+    {
+        try
+        {
+            var path = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "SoundHelper", "app.log");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            System.IO.File.AppendAllText(path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}\n");
         }
         catch { }
     }
