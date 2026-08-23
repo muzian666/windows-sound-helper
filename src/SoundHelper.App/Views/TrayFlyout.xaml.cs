@@ -7,16 +7,24 @@ using System.Windows.Threading;
 using SoundHelper.App.Services;
 using SoundHelper.App.Utils;
 using SoundHelper.App.ViewModels;
+using SoundHelper.Core.Devices;
+using SoundHelper.Core.Sessions;
 
 namespace SoundHelper.App.Views;
 
 public partial class TrayFlyout : Window
 {
     private readonly AppRuntime _rt;
-    private readonly DispatcherTimer _timer;
+
+    // heavy session/device polling happens on a background thread; only the cheap
+    // row updates run on the UI thread (COM enumeration on the UI thread caused jank)
+    private readonly System.Threading.Timer _pollTimer;
+    private readonly DispatcherTimer _volFlushTimer;
+    private readonly Dictionary<SessionRowVM, float> _pendingVolume = new();
+    private float? _pendingMasterVolume;
+
     private readonly ObservableCollection<DeviceRowVM> _deviceRows = new();
     private readonly ObservableCollection<SessionRowVM> _sessionRows = new();
-    private bool _updatingMaster;
     private bool _masterDragging;
     private SessionRowVM? _draggingSession;
     private SessionRowVM? _comboOpenSession;
@@ -27,13 +35,40 @@ public partial class TrayFlyout : Window
         InitializeComponent();
         DevicesList.ItemsSource = _deviceRows;
         SessionsList.ItemsSource = _sessionRows;
-        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(600) };
-        _timer.Tick += (_, _) => Refresh();
-        Refresh();
+
+        _volFlushTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(80) };
+        _volFlushTimer.Tick += (_, _) => FlushVolumes();
+
+        _pollTimer = new System.Threading.Timer(_ => Poll(), null, 0, 600);
         _rt.StateChanged += OnStateChanged;
     }
 
-    private void OnStateChanged() => Dispatcher.BeginInvoke(Refresh);
+    private void OnStateChanged() => TriggerPoll();
+
+    private void TriggerPoll() => _pollTimer.Change(0, 600);
+
+    private sealed record PollState(
+        IReadOnlyList<SessionSnapshot> Sessions,
+        IReadOnlyList<RenderDeviceInfo> Devices,
+        string? DefaultDeviceId,
+        float MasterVolume,
+        bool MasterMuted,
+        string? MasterDeviceName);
+
+    private void Poll()
+    {
+        if (!IsLoaded) return;
+        try
+        {
+            var sessions = _rt.RefreshSessions();
+            var devices = _rt.Devices.ListRenderDevices();
+            var defaultId = devices.FirstOrDefault(d => d.IsDefault)?.Id ?? _rt.Devices.GetDefaultDeviceId();
+            var (vol, muted, name) = _rt.GetMasterState();
+            var state = new PollState(sessions, devices, defaultId, vol, muted, name);
+            Dispatcher.BeginInvoke(() => ApplyState(state));
+        }
+        catch { }
+    }
 
     public void ShowAtTray()
     {
@@ -42,74 +77,66 @@ public partial class TrayFlyout : Window
         Top = area.Bottom - Height - 12;
         Show();
         Activate();
-        _timer.Start();
+        TriggerPoll();
     }
 
     private void OnDeactivated(object? sender, EventArgs e)
     {
-        _timer.Stop();
+        FlushVolumes();
+        _pollTimer.Change(Timeout.Infinite, Timeout.Infinite);
         Close();
     }
 
-    // ---- refresh: diff-based, rows are stable so UI interactions never get interrupted ----
+    // ---- state application: diff-based, rows are stable so UI interactions never get interrupted ----
 
-    private void Refresh()
+    private void ApplyState(PollState st)
     {
         if (!IsLoaded) return;
 
-        // master volume (skip sync while the user is dragging it)
-        if (!_masterDragging)
+        if (!_masterDragging && _pendingMasterVolume is null)
         {
-            _updatingMaster = true;
-            var (vol, muted, name) = _rt.GetMasterState();
-            MasterSlider.Value = Math.Round(vol * 100);
-            MasterVolumeText.Text = muted ? "静音" : ((int)Math.Round(vol * 100)).ToString();
-            MasterMuteBtn.Content = muted ? "🔇" : "🔊";
-            DefaultDeviceText.Text = name ?? "（未检测到输出设备）";
-            _updatingMaster = false;
+            MasterSlider.Value = Math.Round(st.MasterVolume * 100);
+            MasterVolumeText.Text = st.MasterMuted ? "静音" : ((int)Math.Round(st.MasterVolume * 100)).ToString();
+            MasterMuteBtn.Content = st.MasterMuted ? "🔇" : "🔊";
+            DefaultDeviceText.Text = st.MasterDeviceName ?? "（未检测到输出设备）";
         }
 
-        // devices: update in place, add/remove by id
-        var devices = _rt.Devices.ListRenderDevices();
-        var defaultId = devices.FirstOrDefault(d => d.IsDefault)?.Id ?? _rt.Devices.GetDefaultDeviceId();
-        var byId = devices.ToDictionary(d => d.Id, d => d, StringComparer.OrdinalIgnoreCase);
+        var byId = st.Devices.ToDictionary(d => d.Id, d => d, StringComparer.OrdinalIgnoreCase);
         for (int i = _deviceRows.Count - 1; i >= 0; i--)
             if (!byId.ContainsKey(_deviceRows[i].Id))
                 _deviceRows.RemoveAt(i);
-        foreach (var d in devices)
+        foreach (var d in st.Devices)
         {
             var row = _deviceRows.FirstOrDefault(r => r.Id.Equals(d.Id, StringComparison.OrdinalIgnoreCase));
             if (row is null)
             {
                 row = new DeviceRowVM { Id = d.Id };
-                var deviceRow = row;
-                _deviceRows.Add(deviceRow);
+                _deviceRows.Add(row);
             }
-            row.Update(d.Name, d.AdapterName, d.Id == defaultId, _rt.IsMirrorTarget(d.Id));
+            row.Update(d.Name, d.AdapterName, d.Id == st.DefaultDeviceId, _rt.IsMirrorTarget(d.Id));
         }
 
-        // sessions: group by pid, update in place
-        var sessions = _rt.RefreshSessions().GroupBy(s => s.Pid).Select(g => g.First()).ToList();
+        var byPid = st.Sessions.GroupBy(s => s.Pid).ToDictionary(g => g.Key, g => g.First());
+        for (int i = _sessionRows.Count - 1; i >= 0; i--)
+            if (!byPid.ContainsKey(_sessionRows[i].Pid))
+                _sessionRows.Remove(_sessionRows[i]);
+
         var routeNames = new List<string> { "默认设备" };
         var routeIds = new List<string> { "" };
-        foreach (var d in devices)
+        foreach (var d in st.Devices)
         {
             routeNames.Add("→ " + d.Name);
             routeIds.Add(d.Id);
         }
 
-        var byPid = sessions.ToDictionary(s => s.Pid);
-        for (int i = _sessionRows.Count - 1; i >= 0; i--)
-            if (!byPid.ContainsKey(_sessionRows[i].Pid))
-                _sessionRows.RemoveAt(i);
-
-        foreach (var s in sessions)
+        foreach (var s in byPid.Values)
         {
             var row = _sessionRows.FirstOrDefault(r => r.Pid == s.Pid);
             if (row is null)
             {
                 var snap = s;
-                row = new SessionRowVM
+                SessionRowVM? r = null;
+                r = new SessionRowVM
                 {
                     Key = s.Key,
                     DeviceId = s.DeviceId,
@@ -117,13 +144,14 @@ public partial class TrayFlyout : Window
                     ExeName = s.ExeName,
                     ExePath = s.ExePath,
                     Icon = IconHelper.GetIcon(s.ExePath),
-                    VolumeChanged = v => _rt.SetSessionVolume(snap, v),
+                    VolumeChanged = v => QueueVolume(r!, v),
                     RouteChanged = choice =>
                     {
                         if (choice <= 0) _rt.SetRoute(snap, null);
                         else _rt.SetRoute(snap, routeIds[choice]);
                     },
                 };
+                row = r;
                 _sessionRows.Add(row);
             }
 
@@ -137,7 +165,7 @@ public partial class TrayFlyout : Window
             row.SyncState(
                 s.Pid == 0 ? "系统声音" : s.DisplayName,
                 s.Muted, s.Volume, idx, routeNames, routeIds,
-                skipVolume: ReferenceEquals(row, _draggingSession),
+                skipVolume: ReferenceEquals(row, _draggingSession) || _pendingVolume.ContainsKey(row),
                 skipRouteIndex: ReferenceEquals(row, _comboOpenSession));
         }
 
@@ -149,12 +177,36 @@ public partial class TrayFlyout : Window
             : "多输出镜像未启用（在设备列表勾选“镜像”）";
     }
 
+    // ---- volume writes: throttled batches instead of one COM round-trip per pixel ----
+
+    private void QueueVolume(SessionRowVM row, float value)
+    {
+        _pendingVolume[row] = value;
+        if (!_volFlushTimer.IsEnabled) _volFlushTimer.Start();
+    }
+
+    private void FlushVolumes()
+    {
+        _volFlushTimer.Stop();
+        if (_pendingMasterVolume is float master)
+        {
+            _pendingMasterVolume = null;
+            _rt.SetMasterVolume(master);
+        }
+        foreach (var (row, value) in _pendingVolume.ToList())
+        {
+            _pendingVolume.Remove(row);
+            // row carries its DeviceId — no full device/session sweep needed
+            _rt.Sessions.SetVolume(row.DeviceId, row.Pid, value);
+        }
+    }
+
     // ---- master volume ----
 
     private void OnMasterSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_updatingMaster) return;
-        _rt.SetMasterVolume((float)(e.NewValue / 100.0));
+        _pendingMasterVolume = (float)(e.NewValue / 100.0);
+        if (!_volFlushTimer.IsEnabled) _volFlushTimer.Start();
         MasterVolumeText.Text = ((int)e.NewValue).ToString();
     }
 
@@ -163,14 +215,14 @@ public partial class TrayFlyout : Window
     private void OnMasterDragCompleted(object sender, DragCompletedEventArgs e)
     {
         _masterDragging = false;
-        // persist as a rule? master volume is device-level, not per-app — nothing to save
+        FlushVolumes();
     }
 
     private void OnMasterMuteClick(object sender, RoutedEventArgs e)
     {
         var (_, muted, _) = _rt.GetMasterState();
         _rt.SetMasterMute(!muted);
-        Refresh();
+        TriggerPoll();
     }
 
     // ---- devices ----
@@ -197,8 +249,7 @@ public partial class TrayFlyout : Window
     {
         if (sender is FrameworkElement { Tag: SessionRowVM row })
         {
-            var session = _rt.RefreshSessions().FirstOrDefault(s => s.Key == row.Key);
-            if (session is not null) _rt.SetSessionMute(session, !row.Muted);
+            _rt.Sessions.SetMute(row.DeviceId, row.Pid, !row.Muted);
             row.SyncState(row.DisplayName, !row.Muted, row.VolumePercent / 100f,
                 row.RouteChoiceIndex, row.RouteChoices, row.DeviceChoicesIds, true, true);
         }
@@ -214,7 +265,10 @@ public partial class TrayFlyout : Window
         var row = _draggingSession;
         _draggingSession = null;
         if (row is not null)
+        {
+            FlushVolumes();
             _rt.SaveVolumeRule(row.ExeName, row.VolumePercent / 100f, null);
+        }
     }
 
     private void OnRouteComboOpened(object sender, EventArgs e)
