@@ -1,0 +1,18 @@
+## .NET
+bin/
+obj/
+out/
+publish/
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+artifacts/
+
+## Rider
+*.sln.iml
+
+## Build outputs
+*.log
+TestResults/

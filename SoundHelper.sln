@@ -1,0 +1,33 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SoundHelper.Core", "src\SoundHelper.Core\SoundHelper.Core.csproj", "{6B1E8A11-4C2D-4E7A-9B3F-2A5D6C8E1010}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SoundHelper.Cli", "src\SoundHelper.Cli\SoundHelper.Cli.csproj", "{A73D9C42-5E81-4B6A-8C4D-9F0B2D7E2020}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SoundHelper.App", "src\SoundHelper.App\SoundHelper.App.csproj", "{C84E1B53-6F92-4D75-9E5A-3D1C4E8F3030}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6B1E8A11-4C2D-4E7A-9B3F-2A5D6C8E1010}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6B1E8A11-4C2D-4E7A-9B3F-2A5D6C8E1010}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6B1E8A11-4C2D-4E7A-9B3F-2A5D6C8E1010}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6B1E8A11-4C2D-4E7A-9B3F-2A5D6C8E1010}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A73D9C42-5E81-4B6A-8C4D-9F0B2D7E2020}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A73D9C42-5E81-4B6A-8C4D-9F0B2D7E2020}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A73D9C42-5E81-4B6A-8C4D-9F0B2D7E2020}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A73D9C42-5E81-4B6A-8C4D-9F0B2D7E2020}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C84E1B53-6F92-4D75-9E5A-3D1C4E8F3030}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C84E1B53-6F92-4D75-9E5A-3D1C4E8F3030}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C84E1B53-6F92-4D75-9E5A-3D1C4E8F3030}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C84E1B53-6F92-4D75-9E5A-3D1C4E8F3030}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal
