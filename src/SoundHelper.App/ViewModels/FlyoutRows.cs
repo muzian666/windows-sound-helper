@@ -87,7 +87,7 @@ public sealed class SessionRowVM : RowVmBase
     public Action<int>? RouteChanged { get; set; } // -1 = default, else index into DeviceChoicesIds
 
     private static readonly Brush MutedBrush = MakeFrozen(0x9A, 0xA3, 0xB2);
-    private static readonly Brush NormalBrush = MakeFrozen(0xF2, 0xF4, 0xF8);
+    private static readonly Brush NormalBrush = MakeFrozen(0x1A, 0x1D, 0x23);
 
     private static Brush MakeFrozen(byte r, byte g, byte b)
     {
