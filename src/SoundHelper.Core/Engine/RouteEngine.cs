@@ -46,6 +46,11 @@ public sealed class RouteEngine : IDisposable
         lock (_lock) return _routes.TryGetValue(pid, out var r) ? r.TargetDeviceId : null;
     }
 
+    public bool HasRoute(int pid)
+    {
+        lock (_lock) return _routes.ContainsKey(pid);
+    }
+
     /// <summary>Routes pid to targetDeviceId (null = stop routing).</summary>
     public void Route(int pid, string exeName, string? targetDeviceId, string mode = "Move")
     {
