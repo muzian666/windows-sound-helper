@@ -4,7 +4,7 @@
         Title="声音助手" Width="378" SizeToContent="Height"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
-        Deactivated="OnDeactivated" Loaded="OnLoaded">
+        Deactivated="OnDeactivated">
     <Border CornerRadius="14" Background="{StaticResource BgBrush}"
             BorderBrush="{StaticResource BorderBrushDim}" BorderThickness="1" Margin="8" Padding="14,12">
         <Border.Effect>
@@ -22,6 +22,9 @@
                         FontSize="16" Content="🔊" Click="OnMasterMuteClick" ToolTip="静音/取消静音"/>
                 <Slider x:Name="MasterSlider" Grid.Column="1" Margin="10,0"
                         Style="{StaticResource HSlider}" Maximum="100"
+                        IsMoveToPointEnabled="True"
+                        Thumb.DragStarted="OnMasterDragStarted"
+                        Thumb.DragCompleted="OnMasterDragCompleted"
                         ValueChanged="OnMasterSliderChanged"/>
                 <TextBlock x:Name="MasterVolumeText" Grid.Column="2" Text="100"
                            Foreground="{StaticResource TextDimBrush}" VerticalAlignment="Center" FontSize="12" MinWidth="28" TextAlignment="Right"/>
