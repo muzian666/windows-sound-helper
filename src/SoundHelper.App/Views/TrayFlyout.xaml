@@ -131,7 +131,7 @@
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 <Button Grid.Column="1" Style="{StaticResource IconButton}" Content="📐 布局" FontSize="12" Click="OnOpenLayout" ToolTip="空间布局：摆放音响和应用，按距离分级音量"/>
                 <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="⚙ 设置" FontSize="12" Click="OnOpenSettings"/>
-                <Button Grid.Column="3" Style="{StaticResource IconButton}" Content="⏻ 退出" FontSize="12" Click="OnExit" Foreground="#FFFF6B6B"/>
+                <Button Grid.Column="3" Style="{StaticResource IconButton}" Content="⏻ 退出" FontSize="12" Click="OnExit" Foreground="#FFC42B1C"/>
             </Grid>
         </StackPanel>
     </Border>

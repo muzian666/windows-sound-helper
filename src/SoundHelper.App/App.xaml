@@ -3,13 +3,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <SolidColorBrush x:Key="BgBrush" Color="#F2111318"/>
-        <SolidColorBrush x:Key="CardBrush" Color="#FF1E2229"/>
-        <SolidColorBrush x:Key="CardHoverBrush" Color="#FF2A2F38"/>
-        <SolidColorBrush x:Key="BorderBrushDim" Color="#33FFFFFF"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#FF4CC2FF"/>
-        <SolidColorBrush x:Key="TextBrush" Color="#FFF2F4F8"/>
-        <SolidColorBrush x:Key="TextDimBrush" Color="#FF9AA3B2"/>
+        <SolidColorBrush x:Key="BgBrush" Color="#F4F7F9FC"/>
+        <SolidColorBrush x:Key="CardBrush" Color="#FFEFF2F7"/>
+        <SolidColorBrush x:Key="CardHoverBrush" Color="#FFE4EAF1"/>
+        <SolidColorBrush x:Key="BorderBrushDim" Color="#FFD6DBE3"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#FF0067C0"/>
+        <SolidColorBrush x:Key="TextBrush" Color="#FF1A1D23"/>
+        <SolidColorBrush x:Key="TextDimBrush" Color="#FF5C6673"/>
 
         <Style x:Key="IconButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -26,7 +26,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#22FFFFFF"/>
+                                <Setter TargetName="bd" Property="Background" Value="#14000000"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -44,9 +44,9 @@
         </Style>
 
         <Style x:Key="RouteCombo" TargetType="ComboBox">
-            <Setter Property="Background" Value="#FF2A2F38"/>
+            <Setter Property="Background" Value="#FFFFFFFF"/>
             <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderBrushDim}"/>
+            <Setter Property="BorderBrush" Value="#FFC9CFDA"/>
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="Height" Value="24"/>
             <Setter Property="MinWidth" Value="110"/>

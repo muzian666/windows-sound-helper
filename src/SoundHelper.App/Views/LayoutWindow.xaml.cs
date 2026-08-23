@@ -67,14 +67,14 @@ public partial class LayoutWindow : Window
 
     private UIElement MakeSpeakerItem(string deviceId, string name, double nx, double ny)
     {
-        var el = MakeItem("🔊", name, Color.FromRgb(0x2A, 0x3A, 0x55), Color.FromRgb(0x4C, 0xC2, 0xFF), deviceId, isDevice: true);
+        var el = MakeItem("🔊", name, Color.FromRgb(0xDC, 0xEB, 0xF9), Color.FromRgb(0x00, 0x67, 0xC0), deviceId, isDevice: true);
         Position(el, nx, ny);
         return el;
     }
 
     private UIElement MakeAppItem(string exeName, double nx, double ny)
     {
-        var el = MakeItem("🎵", exeName, Color.FromRgb(0x44, 0x33, 0x2A), Color.FromRgb(0xFF, 0xB8, 0x6B), exeName, isDevice: false);
+        var el = MakeItem("🎵", exeName, Color.FromRgb(0xFF, 0xE9, 0xD6), Color.FromRgb(0xB2, 0x5E, 0x00), exeName, isDevice: false);
         Position(el, nx, ny);
         return el;
     }
@@ -105,7 +105,7 @@ public partial class LayoutWindow : Window
         {
             Text = label,
             FontSize = 11.5,
-            Foreground = Brushes.White,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x1A, 0x1D, 0x23)),
             MaxWidth = 60,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
